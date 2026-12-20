@@ -1676,6 +1676,7 @@
           <input id="dailyTargetInput" type="number" min="1" step="1" value="100">
         </section>
         <button class="toggle-answer" id="toggleAnswer" type="button">Pop answer</button>
+        <button class="toggle-answer" id="resetProgressButton" type="button">Reset progress</button>
         <a class="toggle-answer" href="grid.html" style="text-decoration: none; display: inline-flex; align-items: center;">Word grid</a>
       </div>
       <div class="info-group legend">
@@ -2979,6 +2980,9 @@
 
     function bindEvents() {
       elements.toggleAnswer.addEventListener("click", toggleAnswerWithSteamer);
+      document.getElementById("resetProgressButton").addEventListener("click", () => {
+        if (confirm(`Reset all progress for ${SOURCES[currentSource].label}? This also resets Word grid and Fruit game.`)) resetProgress();
+      });
       elements.flashcard.addEventListener("click", toggleAnswerWithSteamer);
       elements.knownButton.addEventListener("click", () => answer("known", "exit-left"));
       elements.unsureButton.addEventListener("click", () => answer("unsure", "exit-up"));
