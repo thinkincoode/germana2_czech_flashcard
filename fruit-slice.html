@@ -73,6 +73,7 @@ body {
   min-width: 0; padding: 16px clamp(14px, 3vw, 32px); overflow-wrap: break-word; text-align: center;
   font: 800 clamp(26px, 4.6vw, 46px) var(--edict); color: var(--ink);
 }
+#word-text small { display: block; max-width: 30em; margin-top: 6px; font: 600 clamp(16px, 2.6vw, 24px) var(--body); }
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; pointer-events: none; }
 .card {
   pointer-events: auto; background: var(--card); border-radius: 20px; padding: 28px 32px; max-width: 440px;
@@ -119,6 +120,7 @@ const SOURCE_KEY = "gcFlashcards.source.v1";
 const ROUND_SIZE = 30;
 const SPEED = .72; // game speed: 1 = original, lower is slower
 const BOMB_CHANCE = .3;
+const READ_DELAY = 3 * SPEED; // Verb + Prep: 3 real seconds to read the sentence before fruits fly (delay runs on game time)
 const HITS_TO_MASTER = 2; // a correct word comes back once more before it counts as mastered
 const REPEAT_GAP = 5; // a correctly cut word returns after this many other words
 
@@ -214,10 +216,26 @@ function markWrong(card) {
 const unmastered = () => cards.filter(c => !states[c.id]?.mastered);
 const singular = german => german.split(',')[0].trim();
 
+// Verb + Prep: gap-fill mode. Each card has gaps [{answer, options}] in verben_praeposition.json;
+// the example sentence is shown with one gap blanked and the fruits carry the answer + 2 distractors.
+const gapMode = () => source === 'verbPrep';
+let gap = null;
+const NOT_VERB = /^(dative|accusative|von|mit|auf|zu|für|an|über|bei|vor|um|nach|in|gegen|unter|als|aus|zwischen)$/;
+const verbTitle = g => g.split(' ').filter(w => !w.split('/').every(p => NOT_VERB.test(p))).join(' ');
+const fillGap = (ex, a, fill) => ex.replace(new RegExp(`(?<!\\p{L})${a}(?!\\p{L})`, 'u'), fill);
+function showWord(title, line) {
+  const t = $('#word-text'); t.textContent = title;
+  if (line) { const s = document.createElement('small'); s.textContent = line; t.append(s); }
+}
+
 async function load() {
   try { const s = localStorage.getItem(SOURCE_KEY); if (SOURCES[s]) source = s; } catch {}
   try { states = JSON.parse(localStorage.getItem(statesKey())) || {}; } catch { states = {}; }
   cards = await (await fetch(SOURCES[source], { cache: 'no-store' })).json();
+  if (gapMode()) {
+    cards = cards.filter(c => c.gaps);
+    return showMenu('Fruit Cases', `${unmastered().length} verbs left to learn. Slice the fruit that fills the gap in the sentence. Cutting a bomb ends the round.`, 'Start');
+  }
   showMenu('Fruit Words', `${unmastered().length} words left to learn. Slice the fruit with the right Czech meaning. Cutting a bomb ends the round.`, 'Start');
 }
 function showMenu(title, msg, button) {
@@ -242,7 +260,16 @@ function nextQuestion() {
   if (!current) return showMenu('All correct!', `Round complete. ${learned} words learned, ${wrongs} wrong cuts.`, 'Next round');
   phase = 'ask';
   updateHud();
-  $('#word-text').textContent = singular(current.german); $('#word').hidden = false;
+  $('#word').hidden = false;
+  if (gapMode()) {
+    gap = pick(current.gaps);
+    showWord(verbTitle(current.german), fillGap(current.example, gap.answer, '___'));
+    const kinds = shuffle(FRUITS.slice());
+    shuffle([gap.answer, ...gap.options]).forEach((l, i) => launch(kinds[i], l, l === gap.answer, (i + .5) / 3, READ_DELAY));
+    if (Math.random() < BOMB_CHANCE) launch(['💣', '#ffdd55'], '', false, pick([1 / 3, 2 / 3]), READ_DELAY + .4);
+    return;
+  }
+  showWord(singular(current.german));
 
   const wrong = [];
   while (wrong.length < 2) {
@@ -294,7 +321,8 @@ function slice(it, a) {
   later(() => {
     const right = items.find(i => i.correct);
     if (right) cut(right, rand(-.6, .6));
-    $('#word-text').textContent = `${singular(current.german)} = ${current.czech}`;
+    if (gapMode()) showWord(verbTitle(current.german), fillGap(current.example, gap.answer, `[${gap.answer}]`));
+    else showWord(`${singular(current.german)} = ${current.czech}`);
     later(nextQuestion, 1800);
   }, 600);
 }
